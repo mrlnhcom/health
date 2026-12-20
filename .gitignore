@@ -1,0 +1,16 @@
+# Supabase local state and secrets
+supabase/.temp/
+supabase/.branches/
+supabase/.env
+.env
+*.local
+
+# Personal data exports never go in the repo
+*.zip
+*.csv
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.vscode/
+.claude/
