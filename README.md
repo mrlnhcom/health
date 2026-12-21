@@ -11,6 +11,7 @@ Personal training, nutrition and recovery tracker. Static web app on GitHub Page
 | `docs/js/views/` | One file per screen |
 | `supabase/migrations/` | Database schema. Every table has Row Level Security limited to its owner |
 | `supabase/config.jsonc` | Auth settings pushed with `supabase config push` |
+| `tools/hevy_clean.py` | Converts a Hevy export's weights to real totals before import (data files never go in this repo) |
 | `test/` | Test harness that runs the app against an in-memory fake database |
 
 ## Security
