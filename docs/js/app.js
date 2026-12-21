@@ -1,5 +1,5 @@
 // App shell: auth gate, first-run setup gate, hash router and bottom nav.
-import { sb, getProfile, getTargets } from './lib/data.js';
+import { sb, getProfile, getTargets, clearTrainingCache } from './lib/data.js';
 import { html, icon, esc } from './lib/ui.js';
 import * as login from './views/login.js';
 import * as onboarding from './views/onboarding.js';
@@ -9,8 +9,11 @@ import * as progress from './views/progress.js';
 import * as train from './views/train.js';
 import * as coach from './views/coach.js';
 import * as settings from './views/settings.js';
+import * as workout from './views/workout.js';
 
-const ROUTES = { today, train, food, progress, coach, settings };
+const ROUTES = { today, train, food, progress, coach, settings, workout };
+// Screens reached from a tab that keep that tab highlighted.
+const PARENT_TAB = { settings: 'today', workout: 'train' };
 const TABS = [
   ['today', 'Today'],
   ['train', 'Train'],
@@ -53,10 +56,11 @@ async function render() {
   const token = ++renderToken;
   // Drop the previous screen's tap handlers before drawing the next one.
   if (root._actionListener) { root.removeEventListener('click', root._actionListener); root._actionListener = null; }
+  root.oninput = root.onchange = null;
   if (!state.session) { nav.hidden = true; lastRoute = null; return login.render(root, ctx); }
   if (!state.profile || !state.profile.onboarded_at) { nav.hidden = true; lastRoute = null; return onboarding.render(root, ctx); }
   const route = currentRoute();
-  drawNav(route === 'settings' ? 'today' : route);
+  drawNav(PARENT_TAB[route] || route);
   // Redraws of the same screen keep the old content up until the new data arrives.
   if (route !== lastRoute) root.innerHTML = '<div class="loading">Loading</div>';
   lastRoute = route;
@@ -75,6 +79,7 @@ sb.auth.onAuthStateChange(async (event, session) => {
   state.session = session;
   if (event === 'TOKEN_REFRESHED' && was === session?.user?.id) return;
   if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
+    clearTrainingCache();
     await loadUser();
     render();
   }

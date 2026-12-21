@@ -1,12 +1,13 @@
 // Service worker: keeps the app shell available offline and loads fast.
 // App files: network first (so updates show right away), cache as fallback.
 // Data calls to Supabase are never cached.
-const CACHE = 'lnh-health-v2';
+const CACHE = 'lnh-health-v3';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/config.js', './js/lib/calc.js', './js/lib/ui.js', './js/lib/data.js', './js/lib/barcode.js',
   './js/views/login.js', './js/views/onboarding.js', './js/views/today.js', './js/views/food.js',
-  './js/views/addfood.js', './js/views/progress.js', './js/views/train.js', './js/views/coach.js', './js/views/settings.js',
+  './js/views/addfood.js', './js/views/progress.js', './js/views/train.js', './js/views/coach.js', './js/views/settings.js', './js/views/workout.js',
+  './js/lib/exercises.js', './js/lib/training.js', './js/lib/session.js',
   './icons/icon.svg', './icons/apple-touch-icon.png',
 ];
 

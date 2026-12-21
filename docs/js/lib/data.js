@@ -98,6 +98,76 @@ export async function addMeasurements(rows) {
   return check(await sb.from('measurements').insert(rows));
 }
 
+// ---------- Training ----------
+// Workouts and sets are cached for the session and refreshed after any change,
+// since every Train screen needs the full history for suggestions and records.
+let trainingCache = null;
+const PAGE = 1000;
+
+async function pageAll(table, cols, order) {
+  const out = [];
+  for (let from = 0; ; from += PAGE) {
+    const rows = check(await sb.from(table).select(cols).order(order).range(from, from + PAGE - 1));
+    out.push(...rows);
+    if (rows.length < PAGE) return out;
+  }
+}
+export async function trainingData(force = false) {
+  if (trainingCache && !force) return trainingCache;
+  const [workouts, sets] = await Promise.all([
+    pageAll('workouts', '*', 'started_at'),
+    pageAll('workout_sets', '*', 'created_at'),
+  ]);
+  workouts.sort((a, b) => (a.started_at < b.started_at ? 1 : -1));
+  trainingCache = { workouts, sets };
+  return trainingCache;
+}
+export const clearTrainingCache = () => { trainingCache = null; };
+
+export async function activeProgram() {
+  return check(await sb.from('programs').select('*').eq('active', true).order('created_at', { ascending: false }).limit(1).maybeSingle());
+}
+export async function createProgram(p) {
+  check(await sb.from('programs').update({ active: false }).eq('active', true));
+  return check(await sb.from('programs').insert({ ...p, active: true }).select().single());
+}
+export async function updateProgram(id, fields) {
+  return check(await sb.from('programs').update(fields).eq('id', id).select().single());
+}
+
+async function insertSets(rows) {
+  for (let i = 0; i < rows.length; i += 500) check(await sb.from('workout_sets').insert(rows.slice(i, i + 500)));
+}
+/** Save a finished workout and its sets. */
+export async function saveWorkout(workout, sets) {
+  const id = crypto.randomUUID();
+  check(await sb.from('workouts').insert({ ...workout, id }));
+  try { await insertSets(sets.map((s) => ({ ...s, workout_id: id }))); }
+  catch (err) { await sb.from('workouts').delete().eq('id', id); throw err; }
+  clearTrainingCache();
+  return id;
+}
+export async function deleteWorkout(id) {
+  check(await sb.from('workouts').delete().eq('id', id));
+  clearTrainingCache();
+}
+/** Import workouts (from Hevy). Skips any already imported with the same start time. */
+export async function importWorkouts(workouts, onProgress = () => {}) {
+  const have = new Set((await trainingData(true)).workouts.filter((w) => w.source === 'hevy').map((w) => new Date(w.started_at).getTime()));
+  const fresh = workouts.filter((w) => !have.has(new Date(w.started_at).getTime()));
+  const rows = fresh.map((w) => ({ id: crypto.randomUUID(), name: w.name, started_at: w.started_at, ended_at: w.ended_at, notes: w.notes, source: 'hevy', w }));
+  for (let i = 0; i < rows.length; i += 200) {
+    check(await sb.from('workouts').insert(rows.slice(i, i + 200).map(({ w, ...r }) => r)));
+  }
+  const sets = rows.flatMap((r) => r.w.sets.map((s) => ({ ...s, workout_id: r.id })));
+  for (let i = 0; i < sets.length; i += 500) {
+    check(await sb.from('workout_sets').insert(sets.slice(i, i + 500)));
+    onProgress(Math.min(i + 500, sets.length), sets.length);
+  }
+  clearTrainingCache();
+  return { workouts: rows.length, sets: sets.length, skipped: workouts.length - rows.length };
+}
+
 // ---------- Habits ----------
 export async function dayHabits(day) {
   const [water, caffeine, supps, taken] = await Promise.all([

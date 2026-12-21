@@ -19,6 +19,7 @@ class Query {
   ilike(c, p) { const s = p.replace(/%/g, '').toLowerCase(); this.filters.push((r) => String(r[c] || '').toLowerCase().includes(s)); return this; }
   order(c, o = {}) { this.orders.push([c, o.ascending !== false]); return this; }
   limit(n) { this.lim = n; return this; }
+  range(a, b) { this.rng = [a, b]; return this; }
   maybeSingle() { this.one = 'maybe'; return this; }
   single() { this.one = 'single'; return this; }
   expand(r) {
@@ -36,6 +37,7 @@ class Query {
       rows = t.filter(match).map((r) => this.expand(r));
       for (const [c, asc] of [...this.orders].reverse()) rows.sort((a, b) => ((a[c] ?? '') < (b[c] ?? '') ? -1 : (a[c] ?? '') > (b[c] ?? '') ? 1 : 0) * (asc ? 1 : -1));
       if (this.lim) rows = rows.slice(0, this.lim);
+      if (this.rng) rows = rows.slice(this.rng[0], this.rng[1] + 1);
     } else if (this.op === 'insert' || this.op === 'upsert') {
       const items = Array.isArray(this.payload) ? this.payload : [this.payload];
       rows = items.map((v) => {

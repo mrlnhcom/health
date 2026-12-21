@@ -3,6 +3,8 @@ import * as db from '../lib/data.js';
 import { html, icon, bindActions, toast, pct, constructionLines, openSheet, formData, num, $ } from '../lib/ui.js';
 import { localDate, fmtDay, fmt, fmtTime, sumMacros, trendWeights, trendRate } from '../lib/calc.js';
 import { openAddFood } from './addfood.js';
+import { blockWeek, nextDayIndex, estimateMinutes } from '../lib/training.js';
+import { loadActive, startWorkout } from '../lib/session.js';
 
 const CAFFEINE_PRESETS = [['Coffee', 95], ['Espresso', 65], ['Cold brew', 200], ['Energy drink', 200], ['Tea', 45]];
 const WATER_PRESETS = [8, 16, 24];
@@ -16,8 +18,31 @@ function greeting(name) {
 export async function render(root, ctx, alive) {
   const day = localDate();
   const { profile, targets } = ctx.state;
-  const [logs, habits, weights] = await Promise.all([db.foodLogs(day), db.dayHabits(day), db.weighIns(60)]);
+  const [logs, habits, weights, program, training] = await Promise.all([
+    db.foodLogs(day), db.dayHabits(day), db.weighIns(60), db.activeProgram(), db.trainingData(),
+  ]);
   if (!alive()) return;
+
+  const active = loadActive();
+  const doneToday = training.workouts.find((w) => w.source === 'app' && localDate(new Date(w.started_at)) === day);
+  const nextIdx = program ? nextDayIndex(program, training.workouts) : 0;
+  const workoutCard = () => {
+    if (active) return html`<div class="card" style="margin-top:12px"><div class="label">Workout in progress</div>
+      <div class="row" style="border:0;padding:4px 0 0"><div class="stat">${active.name}</div><button class="btn primary" data-action="resume">Resume</button></div></div>`;
+    if (doneToday) return html`<div class="card" style="margin-top:12px"><div class="label">Workout</div>
+      <div class="row" style="border:0;padding:4px 0 0"><div><div class="stat">${icon('check', 18)} ${doneToday.name}</div><div class="sub">Done today. Recovery and food do the rest.</div></div>
+      <a class="btn small" href="#/train">Train</a></div></div>`;
+    if (!program) return html`<div class="card-plan" style="margin-top:12px"><div class="label">Workout</div>
+      <div style="font-weight:700;color:var(--ink);margin-top:4px">Set up your program</div>
+      <div class="note">3 full-body sessions a week, 45–60 min, with every weight suggested.</div>
+      <a class="btn small" style="margin-top:10px" href="#/train">Build it</a></div>`;
+    const d = program.days[nextIdx];
+    const wk = blockWeek(program);
+    return html`<div class="card" style="margin-top:12px"><div class="label">Next workout · week ${wk.week}${wk.deload ? ' · lighter' : ''}</div>
+      <div class="row" style="border:0;padding:4px 0 0"><div><div class="stat">${d.name}</div>
+        <div class="sub">${d.exercises.length} exercises · about ${estimateMinutes(d)} min</div></div>
+        <button class="btn primary" data-action="start-workout">Start</button></div></div>`;
+  };
 
   const eaten = sumMacros(logs);
   const t = targets || { calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0 };
@@ -48,11 +73,7 @@ export async function render(root, ctx, alive) {
       <div class="note" style="color:#C9CCD0">Recovery, sleep and steps appear here once Whoop is connected (Phase 3).</div>
     </div>
 
-    <div class="card-plan" style="margin-top:12px">
-      <div class="label">Workout</div>
-      <div style="font-weight:700;color:var(--ink);margin-top:4px">Your program arrives in Phase 2</div>
-      <div class="note">3 sessions a week, 45-60 min, planned by the coach.</div>
-    </div>
+    ${workoutCard()}
 
     <div class="section">
       <span class="label">Nutrition</span>
@@ -113,6 +134,8 @@ export async function render(root, ctx, alive) {
   const again = () => ctx.rerender();
   bindActions(root, {
     settings: () => ctx.go('settings'),
+    resume: () => ctx.go('workout'),
+    'start-workout': () => { startWorkout(program, nextIdx, training); ctx.go('workout'); },
     'log-food': () => openAddFood({ day, onDone: again }),
     weigh: () => {
       const s = openSheet(String(html`<h2>Weigh-in</h2><p class="note">Best first thing in the morning, after the bathroom, before food.</p>
