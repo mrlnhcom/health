@@ -1,5 +1,9 @@
 import { sb } from '../lib/data.js';
-import { html, mark, formData, $ } from '../lib/ui.js';
+import { html, raw, mark, formData, $ } from '../lib/ui.js';
+
+// Eye icon: open when the password is hidden (tap to show), slashed when shown.
+const eye = (shown) => raw(`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>${shown ? '<path d="M3 3l18 18"/>' : ''}</svg>`);
 
 export function render(root) {
   let mode = 'signin';
@@ -12,8 +16,11 @@ export function render(root) {
         <form id="f" autocomplete="on">
           <label class="field"><span>Email</span>
             <input name="email" type="email" autocomplete="username" inputmode="email" value="lance@mrlnh.com" required></label>
-          <label class="field"><span>Password</span>
-            <input name="password" type="password" autocomplete="${mode === 'signin' ? 'current-password' : 'new-password'}" minlength="10" required></label>
+          <div class="field"><label for="pw"><span>Password</span></label>
+            <div class="pw">
+              <input id="pw" name="password" type="password" autocomplete="${mode === 'signin' ? 'current-password' : 'new-password'}" minlength="8" required>
+              <button type="button" class="pw-eye" id="eye" aria-label="Show password" aria-pressed="false">${eye(false)}</button>
+            </div></div>
           ${err ? html`<p class="error">${err}</p>` : ''}
           <button class="btn primary block" type="submit">${mode === 'signin' ? 'Sign in' : 'Create login'}</button>
         </form>
@@ -22,8 +29,15 @@ export function render(root) {
             ? html`First time here? <a href="#" id="swap">Create your login</a>`
             : html`Already set up? <a href="#" id="swap">Sign in</a>`}
         </p>
-        ${mode === 'signup' ? html`<p class="note center">Use at least 10 characters. Let your iPhone suggest a strong password and save it to Keychain.</p>` : ''}
+        ${mode === 'signup' ? html`<p class="note center">Use at least 8 characters. Let your iPhone suggest a strong password and save it to Keychain.</p>` : ''}
       </div>`);
+    $('#eye', root).onclick = (e) => {
+      const input = $('#pw', root); const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      const b = e.currentTarget; b.innerHTML = String(eye(show));
+      b.setAttribute('aria-pressed', String(show)); b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+      input.focus();
+    };
     $('#swap', root).onclick = (e) => { e.preventDefault(); mode = mode === 'signin' ? 'signup' : 'signin'; draw(); };
     $('#f', root).onsubmit = async (e) => {
       e.preventDefault();
